@@ -1,28 +1,42 @@
 require("dotenv").config();
-const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
+const connectDB = require("./config/db");
 const User = require("./models/User");
 
-const seedAdmin = async () => {
-  await mongoose.connect(process.env.MONGO_URI);
-  const email = "admin@society.com";
-  const existing = await User.findOne({ email });
+const run = async () => {
+  await connectDB();
+  const passwordHash = await bcrypt.hash("Pass@123", 10);
 
-  if (!existing) {
-    const passwordHash = await bcrypt.hash("Admin@123", 10);
-    await User.create({
+  const accounts = [
+    {
       name: "Society Admin",
-      email,
+      email: "admin@society.test",
       passwordHash,
       role: "admin",
       phone: "9999999999",
-    });
-    console.log("Admin created: admin@society.com / Admin@123");
-  } else {
-    console.log("Admin already exists");
+    },
+    {
+      name: "Gate Guard",
+      email: "guard@society.test",
+      passwordHash,
+      role: "guard",
+      phone: "8888888888",
+    },
+    {
+      name: "Flat Resident",
+      email: "resident@society.test",
+      passwordHash,
+      role: "resident",
+      phone: "7777777777",
+    },
+  ];
+
+  for (const acc of accounts) {
+    await User.updateOne({ email: acc.email }, { $setOnInsert: acc }, { upsert: true });
   }
 
-  await mongoose.disconnect();
+  console.log("Seeded admin, guard, and resident accounts");
+  process.exit(0);
 };
 
-seedAdmin();
+run();

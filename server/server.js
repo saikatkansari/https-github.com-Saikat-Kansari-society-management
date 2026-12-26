@@ -3,7 +3,7 @@ const http = require("http");
 const express = require("express");
 const cors = require("cors");
 const { Server } = require("socket.io");
-const connectDB = require("./db");
+const connectDB = require("./config/db");
 
 const authRoutes = require("./routes/authRoutes");
 const flatRoutes = require("./routes/flatRoutes");
