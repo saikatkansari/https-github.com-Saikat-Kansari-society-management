@@ -28,6 +28,7 @@ router.post("/", protect, allowRoles("admin", "security"), async (req, res) => {
       flatNumber,
       purpose,
     });
+    if (req.io) req.io.emit("visitor:created", visitor);
     res.status(201).json(visitor);
   } catch (err) {
     console.error(err);
@@ -49,6 +50,10 @@ router.patch(
       );
       if (!visitor) {
         return res.status(404).json({ message: "Visitor not found" });
+      }
+      if (req.io) {
+        req.io.emit("visitor:updated", visitor);
+        req.io.emit("visitor:decision", visitor);
       }
       res.json(visitor);
     } catch (err) {

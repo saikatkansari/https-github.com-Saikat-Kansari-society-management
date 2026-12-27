@@ -1,28 +1,28 @@
-import { useEffect, useState } from 'react';
-import VisitorsTab from './VisitorsTab';
+import { useEffect, useState } from "react";
+import VisitorsTab from "./VisitorsTab";
 
-const API_BASE = 'http://localhost:5000/api';
+const API_BASE = "http://localhost:5000/api";
 
-export default function AdminPortal() {
+export default function AdminPortal({ socket }) {
   const [flats, setFlats] = useState([]);
   const [residents, setResidents] = useState([]);
   const [bills, setBills] = useState([]);
 
-  const [flatNumber, setFlatNumber] = useState('');
-  const [block, setBlock] = useState('');
+  const [flatNumber, setFlatNumber] = useState("");
+  const [block, setBlock] = useState("");
 
-  const [residentId, setResidentId] = useState('');
-  const [amount, setAmount] = useState('');
-  const [month, setMonth] = useState('');
+  const [residentId, setResidentId] = useState("");
+  const [amount, setAmount] = useState("");
+  const [month, setMonth] = useState("");
 
-  const [title, setTitle] = useState('');
-  const [message, setMessage] = useState('');
-  const [statusMsg, setStatusMsg] = useState('');
+  const [title, setTitle] = useState("");
+  const [message, setMessage] = useState("");
+  const [statusMsg, setStatusMsg] = useState("");
 
   const getHeaders = () => {
-    const token = localStorage.getItem('token');
+    const token = localStorage.getItem("token");
     return {
-      'Content-Type': 'application/json',
+      "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     };
   };
@@ -45,7 +45,7 @@ export default function AdminPortal() {
         setBills(Array.isArray(billsData) ? billsData : []);
       })
       .catch(() => {
-        if (!ignore) setStatusMsg('Failed to load admin data');
+        if (!ignore) setStatusMsg("Failed to load admin data");
       });
 
     return () => {
@@ -55,19 +55,19 @@ export default function AdminPortal() {
 
   async function handleAddFlat(e) {
     e.preventDefault();
-    setStatusMsg('');
+    setStatusMsg("");
     try {
       const res = await fetch(`${API_BASE}/flats`, {
-        method: 'POST',
+        method: "POST",
         headers: getHeaders(),
         body: JSON.stringify({ flatNumber, block }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.message || 'Failed to add flat');
+      if (!res.ok) throw new Error(data.message || "Failed to add flat");
       setFlats((prev) => [data, ...prev]);
-      setFlatNumber('');
-      setBlock('');
-      setStatusMsg('Flat added');
+      setFlatNumber("");
+      setBlock("");
+      setStatusMsg("Flat added");
     } catch (err) {
       setStatusMsg(err.message);
     }
@@ -75,10 +75,10 @@ export default function AdminPortal() {
 
   async function handleAddBill(e) {
     e.preventDefault();
-    setStatusMsg('');
+    setStatusMsg("");
     try {
       const res = await fetch(`${API_BASE}/bills`, {
-        method: 'POST',
+        method: "POST",
         headers: getHeaders(),
         body: JSON.stringify({
           resident: residentId,
@@ -87,12 +87,12 @@ export default function AdminPortal() {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.message || 'Failed to create bill');
+      if (!res.ok) throw new Error(data.message || "Failed to create bill");
       setBills((prev) => [data, ...prev]);
-      setResidentId('');
-      setAmount('');
-      setMonth('');
-      setStatusMsg('Bill created');
+      setResidentId("");
+      setAmount("");
+      setMonth("");
+      setStatusMsg("Bill created");
     } catch (err) {
       setStatusMsg(err.message);
     }
@@ -100,18 +100,18 @@ export default function AdminPortal() {
 
   async function handleAddNotice(e) {
     e.preventDefault();
-    setStatusMsg('');
+    setStatusMsg("");
     try {
       const res = await fetch(`${API_BASE}/notices`, {
-        method: 'POST',
+        method: "POST",
         headers: getHeaders(),
         body: JSON.stringify({ title, message }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.message || 'Failed to post notice');
-      setTitle('');
-      setMessage('');
-      setStatusMsg('Notice posted');
+      if (!res.ok) throw new Error(data.message || "Failed to post notice");
+      setTitle("");
+      setMessage("");
+      setStatusMsg("Notice posted");
     } catch (err) {
       setStatusMsg(err.message);
     }
@@ -124,7 +124,7 @@ export default function AdminPortal() {
 
       <section style={{ marginBottom: 24 }}>
         <h2>Add Flat ({flats.length})</h2>
-        <form onSubmit={handleAddFlat} style={{ display: 'flex', gap: 8 }}>
+        <form onSubmit={handleAddFlat} style={{ display: "flex", gap: 8 }}>
           <input
             required
             placeholder="Flat number (e.g. A-101)"
@@ -143,7 +143,7 @@ export default function AdminPortal() {
 
       <section style={{ marginBottom: 24 }}>
         <h2>Create Bill ({bills.length})</h2>
-        <form onSubmit={handleAddBill} style={{ display: 'flex', gap: 8 }}>
+        <form onSubmit={handleAddBill} style={{ display: "flex", gap: 8 }}>
           <select
             required
             value={residentId}
@@ -175,7 +175,7 @@ export default function AdminPortal() {
 
       <section style={{ marginBottom: 24 }}>
         <h2>Post Notice</h2>
-        <form onSubmit={handleAddNotice} style={{ display: 'flex', gap: 8 }}>
+        <form onSubmit={handleAddNotice} style={{ display: "flex", gap: 8 }}>
           <input
             required
             placeholder="Notice title"
@@ -192,7 +192,7 @@ export default function AdminPortal() {
         </form>
       </section>
 
-      <VisitorsTab />
+      <VisitorsTab socket={socket} />
     </div>
   );
 }

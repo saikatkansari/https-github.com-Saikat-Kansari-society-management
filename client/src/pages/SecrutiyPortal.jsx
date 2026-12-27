@@ -87,7 +87,7 @@ export default function SecurityPortal({ socket }) {
         </ul>
       )}
 
-      <VisitorsTab />
+      <VisitorsTab socket={socket} />
     </div>
   );
 }

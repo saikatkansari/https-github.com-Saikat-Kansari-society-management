@@ -10,7 +10,7 @@ function getStoredFlatNumber() {
   }
 }
 
-export default function ResidentPortal() {
+export default function ResidentPortal({ socket }) {
   const [bills, setBills] = useState([]);
   const [complaints, setComplaints] = useState([]);
   const [bookings, setBookings] = useState([]);
@@ -81,6 +81,33 @@ export default function ResidentPortal() {
       active = false;
     };
   }, [residentFlatNumber]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const flat = residentFlatNumber.trim().toLowerCase();
+    if (!flat) return;
+
+    const onCreated = (visitor) => {
+      if ((visitor.flatNumber || "").trim().toLowerCase() !== flat) return;
+      setVisitors((prev) =>
+        prev.some((v) => v._id === visitor._id) ? prev : [visitor, ...prev]
+      );
+    };
+
+    const onUpdated = (visitor) => {
+      if ((visitor.flatNumber || "").trim().toLowerCase() !== flat) return;
+      setVisitors((prev) =>
+        prev.map((v) => (v._id === visitor._id ? visitor : v))
+      );
+    };
+
+    socket.on("visitor:created", onCreated);
+    socket.on("visitor:updated", onUpdated);
+    return () => {
+      socket.off("visitor:created", onCreated);
+      socket.off("visitor:updated", onUpdated);
+    };
+  }, [socket, residentFlatNumber]);
 
   const submitComplaint = async (e) => {
     e.preventDefault();

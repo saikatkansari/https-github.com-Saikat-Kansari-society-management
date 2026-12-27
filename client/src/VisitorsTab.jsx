@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import api from "./api";
 
-export default function VisitorsTab() {
+export default function VisitorsTab({ socket }) {
   const [visitors, setVisitors] = useState([]);
   const [statusFilter, setStatusFilter] = useState("All");
   const [form, setForm] = useState({
@@ -42,6 +42,33 @@ export default function VisitorsTab() {
     };
   }, [statusFilter]);
 
+  useEffect(() => {
+    if (!socket) return;
+
+    const onCreated = (visitor) => {
+      setVisitors((prev) => {
+        if (prev.some((v) => v._id === visitor._id)) return prev;
+        if (statusFilter !== "All" && visitor.status !== statusFilter) return prev;
+        return [visitor, ...prev];
+      });
+    };
+
+    const onUpdated = (visitor) => {
+      setVisitors((prev) => {
+        const next = prev.map((v) => (v._id === visitor._id ? visitor : v));
+        if (statusFilter === "All") return next;
+        return next.filter((v) => v.status === statusFilter);
+      });
+    };
+
+    socket.on("visitor:created", onCreated);
+    socket.on("visitor:updated", onUpdated);
+    return () => {
+      socket.off("visitor:created", onCreated);
+      socket.off("visitor:updated", onUpdated);
+    };
+  }, [socket, statusFilter]);
+
   function handleFilterChange(nextStatus) {
     if (nextStatus === statusFilter) return;
     setLoading(true);
@@ -54,7 +81,9 @@ export default function VisitorsTab() {
     setError("");
     try {
       const { data: created } = await api.post("/visitors", form);
-      setVisitors((prev) => [created, ...prev]);
+      setVisitors((prev) =>
+        prev.some((v) => v._id === created._id) ? prev : [created, ...prev]
+      );
       setForm({ name: "", phone: "", flatNumber: "", purpose: "Guest" });
     } catch (err) {
       setError(
