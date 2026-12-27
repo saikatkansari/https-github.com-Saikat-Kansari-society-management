@@ -1,66 +1,56 @@
+require("dotenv").config();
+const http = require("http");
 const express = require("express");
-const router = express.Router();
-const Visitor = require("../models/Visitor");
-const { protect, allowRoles } = require("../middleware/auth");
+const cors = require("cors");
+const { Server } = require("socket.io");
+const connectDB = require("./config/db");
+const User = require("./models/User");
+const { protect, allowRoles } = require("./middleware/auth");
 
-// GET /api/visitors - list newest first (optional ?status=Inside or ?flatNumber=A-101)
-router.get("/", protect, async (req, res) => {
+const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5173";
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: {
+    origin: CLIENT_URL,
+    credentials: true,
+  },
+});
+
+connectDB().catch((err) => {
+  console.error("Database connection failed:", err);
+  process.exit(1);
+});
+
+app.use(cors({ origin: CLIENT_URL, credentials: true }));
+app.use(express.json());
+
+app.use((req, _res, next) => {
+  req.io = io;
+  next();
+});
+
+app.get("/api/users", protect, allowRoles("admin"), async (req, res) => {
   try {
-    const filter = {};
-    if (req.query.status) filter.status = req.query.status;
-    if (req.query.flatNumber) filter.flatNumber = req.query.flatNumber.trim();
-
-    const visitors = await Visitor.find(filter).sort({ createdAt: -1 });
-    res.json(visitors);
+    const filter = req.query.role ? { role: req.query.role } : {};
+    const users = await User.find(filter).select("-password");
+    res.json(users);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ message: "Failed to fetch visitors" });
+    res.status(500).json({ message: "Failed to load users" });
   }
 });
 
-// POST /api/visitors - log a new visitor entry (admin & guard only)
-router.post("/", protect, allowRoles("admin", "guard"), async (req, res) => {
-  try {
-    const { name, phone, flatNumber, purpose } = req.body;
-    const visitor = await Visitor.create({
-      name,
-      phone,
-      flatNumber,
-      purpose,
-    });
-    if (req.io) req.io.emit("visitor:created", visitor);
-    res.status(201).json(visitor);
-  } catch (err) {
-    console.error(err);
-    res.status(400).json({ message: err.message });
-  }
+app.use("/api/auth", require("./routes/authRoutes"));
+app.use("/api/flats", require("./routes/flatRoutes"));
+app.use("/api/bills", require("./routes/billRoutes"));
+app.use("/api/notices", require("./routes/noticesRoutes"));
+app.use("/api/complaints", require("./routes/complaintRoutes"));
+app.use("/api/bookings", require("./routes/bookingRoutes"));
+app.use("/api/visitors", require("./routes/visitorRoutes"));
+
+const PORT = process.env.PORT || 5000;
+server.listen(PORT, () => {
+  console.log(`Server running on port ${PORT}`);
 });
-
-// PATCH /api/visitors/:id/exit - mark visitor as exited (admin & guard only)
-router.patch(
-  "/:id/exit",
-  protect,
-  allowRoles("admin", "guard"),
-  async (req, res) => {
-    try {
-      const visitor = await Visitor.findByIdAndUpdate(
-        req.params.id,
-        { status: "Exited", exitTime: new Date() },
-        { new: true, runValidators: true }
-      );
-      if (!visitor) {
-        return res.status(404).json({ message: "Visitor not found" });
-      }
-      if (req.io) {
-        req.io.emit("visitor:updated", visitor);
-        req.io.emit("visitor:decision", visitor);
-      }
-      res.json(visitor);
-    } catch (err) {
-      console.error(err);
-      res.status(400).json({ message: err.message });
-    }
-  }
-);
-
-module.exports = router;
