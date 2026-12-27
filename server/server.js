@@ -1,67 +1,40 @@
 require("dotenv").config();
-const http = require("http");
 const express = require("express");
 const cors = require("cors");
-const { Server } = require("socket.io");
 const connectDB = require("./config/db");
-
-const authRoutes = require("./routes/authRoutes");
-const flatRoutes = require("./routes/flatRoutes");
-const billRoutes = require("./routes/billRoutes");
-const complaintRoutes = require("./routes/complainRoutes");
-const noticeRoutes = require("./routes/noticesRoutes");
-const bookingRoutes = require("./routes/bookingRoutes");
-const visitorRoutes = require("./routes/visitorRoutes");
-
-const ALLOWED_ORIGINS = ["http://localhost:5173", "http://localhost:5174"];
+const User = require("./models/User");
+const { protect, allowRoles } = require("./middleware/auth");
 
 const app = express();
-app.disable("x-powered-by");
 
-const server = http.createServer(app);
-const io = new Server(server, {
-  cors: {
-    origin: ALLOWED_ORIGINS,
-    credentials: true,
-  },
+connectDB().catch((err) => {
+  console.error("Database connection failed:", err);
+  process.exit(1);
 });
 
-app.set("io", io);
-
-io.on("connection", (socket) => {
-  socket.on("join", ({ userId, role }) => {
-    if (userId) socket.join(`user:${userId}`);
-    if (role) socket.join(`role:${role}`);
-  });
-});
-
-app.use(cors({ origin: ALLOWED_ORIGINS, credentials: true }));
+app.use(cors());
 app.use(express.json());
 
-app.get("/", (req, res) => {
-  res.json({ status: "Society Management API running" });
+app.get("/api/users", protect, allowRoles("admin"), async (req, res) => {
+  try {
+    const filter = req.query.role ? { role: req.query.role } : {};
+    const users = await User.find(filter).select("-password");
+    res.json(users);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Failed to load users" });
+  }
 });
 
-app.use("/api/auth", authRoutes);
-app.use("/api/flats", flatRoutes);
-app.use("/api/bills", billRoutes);
-app.use("/api/complaints", complaintRoutes);
-app.use("/api/notices", noticeRoutes);
-app.use("/api/bookings", bookingRoutes);
-app.use("/api/visitors", visitorRoutes);
-
-app.use((err, req, res, next) => {
-  const status = err.name === "CastError" || err.name === "ValidationError" ? 400 : 500;
-  res.status(status).json({ message: err.message || "Server error" });
-});
+app.use("/api/auth", require("./routes/authRoutes"));
+app.use("/api/flats", require("./routes/flatRoutes"));
+app.use("/api/bills", require("./routes/billRoutes"));
+app.use("/api/notices", require("./routes/noticesRoutes"));
+app.use("/api/complaints", require("./routes/complaintRoutes"));
+app.use("/api/bookings", require("./routes/bookingRoutes"));
+app.use("/api/visitors", require("./routes/visitorRoutes"));
 
 const PORT = process.env.PORT || 5000;
-
-const start = async () => {
-  await connectDB();
-  server.listen(PORT, () => {
-    console.log(`Server running on http://localhost:${PORT}`);
-  });
-};
-
-start();
+app.listen(PORT, () => {
+  console.log(`Server running on port ${PORT}`);
+});

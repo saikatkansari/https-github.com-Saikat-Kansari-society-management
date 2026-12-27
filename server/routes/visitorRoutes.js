@@ -1,29 +1,61 @@
 const express = require("express");
+const router = express.Router();
 const Visitor = require("../models/Visitor");
 const { protect, allowRoles } = require("../middleware/auth");
 
-const router = express.Router();
-
-router.post("/", protect, allowRoles("admin", "guard"), async (req, res) => {
+// GET /api/visitors - list newest first (optional ?status=Inside or ?flatNumber=A-101)
+router.get("/", protect, async (req, res) => {
   try {
-    res.status(201).json(await Visitor.create(req.body));
+    const filter = {};
+    if (req.query.status) filter.status = req.query.status;
+    if (req.query.flatNumber) filter.flatNumber = req.query.flatNumber.trim();
+
+    const visitors = await Visitor.find(filter).sort({ createdAt: -1 });
+    res.json(visitors);
   } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Failed to fetch visitors" });
+  }
+});
+
+// POST /api/visitors - log a new visitor entry (admin & security only)
+router.post("/", protect, allowRoles("admin", "security"), async (req, res) => {
+  try {
+    const { name, phone, flatNumber, purpose } = req.body;
+    const visitor = await Visitor.create({
+      name,
+      phone,
+      flatNumber,
+      purpose,
+    });
+    res.status(201).json(visitor);
+  } catch (err) {
+    console.error(err);
     res.status(400).json({ message: err.message });
   }
 });
 
-router.patch("/:id/exit", protect, allowRoles("admin", "guard"), async (req, res) => {
-  const visitor = await Visitor.findByIdAndUpdate(
-    req.params.id,
-    { exitTime: new Date() },
-    { new: true }
-  );
-  if (!visitor) return res.status(404).json({ message: "Visitor not found" });
-  res.json(visitor);
-});
-
-router.get("/my", protect, async (req, res) => {
-  res.json(await Visitor.find({ host: req.user.id }));
-});
+// PATCH /api/visitors/:id/exit - mark visitor as exited (admin & security only)
+router.patch(
+  "/:id/exit",
+  protect,
+  allowRoles("admin", "security"),
+  async (req, res) => {
+    try {
+      const visitor = await Visitor.findByIdAndUpdate(
+        req.params.id,
+        { status: "Exited", exitTime: new Date() },
+        { new: true, runValidators: true }
+      );
+      if (!visitor) {
+        return res.status(404).json({ message: "Visitor not found" });
+      }
+      res.json(visitor);
+    } catch (err) {
+      console.error(err);
+      res.status(400).json({ message: err.message });
+    }
+  }
+);
 
 module.exports = router;

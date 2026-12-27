@@ -1,23 +1,54 @@
-const jwt = require("jsonwebtoken");
+const express = require("express");
+const router = express.Router();
+const Visitor = require("../models/Visitor");
+const { protect } = require("../middleware/auth");
 
-const protect = (req, res, next) => {
-  const header = req.headers.authorization;
-if (!header?.startsWith("Bearer ")) {
-  return res.status(401).json({ message: "Not logged in" });
-}
+// GET /api/visitors - list newest first (optional ?status=Inside or ?flatNumber=A-101)
+router.get("/", protect, async (req, res) => {
   try {
-    req.user = jwt.verify(header.split(" ")[1], process.env.JWT_SECRET);
-    next();
-  } catch {
-    return res.status(401).json({ message: "Invalid or expired token" });
-  }
-};
+    const filter = {};
+    if (req.query.status) filter.status = req.query.status;
+    if (req.query.flatNumber) filter.flatNumber = req.query.flatNumber.trim();
 
-const allowRoles = (...roles) => (req, res, next) => {
-  if (!roles.includes(req.user.role)) {
-    return res.status(403).json({ message: "Access denied" });
+    const visitors = await Visitor.find(filter).sort({ createdAt: -1 });
+    res.json(visitors);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Failed to fetch visitors" });
   }
-  next();
-};
+});
 
-module.exports = { protect, allowRoles };
+// POST /api/visitors - log a new visitor entry
+router.post("/", protect, async (req, res) => {
+  try {
+    const { name, phone, flatNumber, purpose } = req.body;
+    const visitor = await Visitor.create({
+      name,
+      phone,
+      flatNumber,
+      purpose,
+    });
+    res.status(201).json(visitor);
+  } catch (err) {
+    res.status(400).json({ message: err.message });
+  }
+});
+
+// PATCH /api/visitors/:id/exit - mark visitor as exited
+router.patch("/:id/exit", protect, async (req, res) => {
+  try {
+    const visitor = await Visitor.findByIdAndUpdate(
+      req.params.id,
+      { status: "Exited", exitTime: new Date() },
+      { new: true, runValidators: true }
+    );
+    if (!visitor) {
+      return res.status(404).json({ message: "Visitor not found" });
+    }
+    res.json(visitor);
+  } catch (err) {
+    res.status(400).json({ message: err.message });
+  }
+});
+
+module.exports = router;;

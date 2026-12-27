@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import api from "../api";
+import VisitorsTab from "../VisitorsTab";
 
 export default function SecurityPortal({ socket }) {
   const [form, setForm] = useState({ name: "", phone: "", host: "", purpose: "" });
@@ -18,7 +19,10 @@ export default function SecurityPortal({ socket }) {
 
   const sendRequest = async (e) => {
     e.preventDefault();
-    const { data } = await api.post("/visitors", form);
+    const { data } = await api.post("/visitors", {
+      ...form,
+      flatNumber: form.host,
+    });
     setLogged((prev) => [data, ...prev]);
     setForm({ name: "", phone: "", host: "", purpose: "" });
   };
@@ -29,31 +33,61 @@ export default function SecurityPortal({ socket }) {
   };
 
   return (
-    <div style={{ maxWidth: 680, margin: "24px auto", display: "grid", gap: 16 }}>
-      <h2>Security Gate Portal</h2>
+    <div style={{ padding: 20 }}>
+      <h1>Security Portal</h1>
 
       {lastDecision && (
-        <div style={{ padding: 12, borderRadius: 6, background: lastDecision.status === "approved" ? "#dcfce7" : "#fee2e2", color: "#111" }}>
-          <strong>{lastDecision.name}</strong> was <strong>{lastDecision.status}</strong> by resident.
-        </div>
+        <p>
+          Latest update: {lastDecision.name} — {lastDecision.status}
+        </p>
       )}
 
-      <form onSubmit={sendRequest} style={{ display: "grid", gap: 8 }}>
-        <input placeholder="Visitor name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-        <input placeholder="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-        <input placeholder="Resident User ID (host)" value={form.host} onChange={(e) => setForm({ ...form, host: e.target.value })} required />
-        <input placeholder="Purpose" value={form.purpose} onChange={(e) => setForm({ ...form, purpose: e.target.value })} />
-        <button type="submit">Log Visitor & Send Approval Request</button>
+      <form
+        onSubmit={sendRequest}
+        style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}
+      >
+        <input
+          required
+          placeholder="Visitor name"
+          value={form.name}
+          onChange={(e) => setForm({ ...form, name: e.target.value })}
+        />
+        <input
+          required
+          placeholder="Phone"
+          value={form.phone}
+          onChange={(e) => setForm({ ...form, phone: e.target.value })}
+        />
+        <input
+          required
+          placeholder="Host / Flat"
+          value={form.host}
+          onChange={(e) => setForm({ ...form, host: e.target.value })}
+        />
+        <input
+          placeholder="Purpose"
+          value={form.purpose}
+          onChange={(e) => setForm({ ...form, purpose: e.target.value })}
+        />
+        <button type="submit">Send Request</button>
       </form>
 
-      <ul>
-        {logged.map((v) => (
-          <li key={v._id} style={{ marginBottom: 8 }}>
-            {v.name} — <strong>{v.status}</strong>{" "}
-            {!v.exitTime && <button onClick={() => markExit(v._id)}>Mark Exit</button>}
-          </li>
-        ))}
-      </ul>
+      {logged.length > 0 && (
+        <ul style={{ marginBottom: 20 }}>
+          {logged.map((v) => (
+            <li key={v._id}>
+              {v.name} ({v.status}){" "}
+              {v.status === "Inside" && (
+                <button type="button" onClick={() => markExit(v._id)}>
+                  Mark Exited
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <VisitorsTab />
     </div>
   );
 }

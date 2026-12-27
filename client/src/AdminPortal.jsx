@@ -1,127 +1,198 @@
-import { useEffect, useState } from "react";
-import api from "./api";
+import { useEffect, useState } from 'react';
+import VisitorsTab from './VisitorsTab';
+
+const API_BASE = 'http://localhost:5000/api';
 
 export default function AdminPortal() {
   const [flats, setFlats] = useState([]);
-  const [notices, setNotices] = useState([]);
-  const [flatForm, setFlatForm] = useState({ flatNumber: "", block: "" });
-  const [billForm, setBillForm] = useState({ user: "", amount: "", month: "" });
-  const [noticeForm, setNoticeForm] = useState({ title: "", message: "" });
-  const [status, setStatus] = useState("");
+  const [residents, setResidents] = useState([]);
+  const [bills, setBills] = useState([]);
 
-  const refreshData = async () => {
-    const [fRes, nRes] = await Promise.all([api.get("/flats"), api.get("/notices")]);
-    setFlats(fRes.data);
-    setNotices(nRes.data);
+  const [flatNumber, setFlatNumber] = useState('');
+  const [block, setBlock] = useState('');
+
+  const [residentId, setResidentId] = useState('');
+  const [amount, setAmount] = useState('');
+  const [month, setMonth] = useState('');
+
+  const [title, setTitle] = useState('');
+  const [message, setMessage] = useState('');
+  const [statusMsg, setStatusMsg] = useState('');
+
+  const getHeaders = () => {
+    const token = localStorage.getItem('token');
+    return {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
   };
 
   useEffect(() => {
-    let active = true;
-    Promise.all([api.get("/flats"), api.get("/notices")])
-      .then(([fRes, nRes]) => {
-        if (!active) return;
-        setFlats(fRes.data);
-        setNotices(nRes.data);
+    let ignore = false;
+    const headers = getHeaders();
+
+    Promise.all([
+      fetch(`${API_BASE}/flats`, { headers }).then((r) => (r.ok ? r.json() : [])),
+      fetch(`${API_BASE}/users?role=resident`, { headers }).then((r) =>
+        r.ok ? r.json() : []
+      ),
+      fetch(`${API_BASE}/bills`, { headers }).then((r) => (r.ok ? r.json() : [])),
+    ])
+      .then(([flatsData, residentsData, billsData]) => {
+        if (ignore) return;
+        setFlats(Array.isArray(flatsData) ? flatsData : []);
+        setResidents(Array.isArray(residentsData) ? residentsData : []);
+        setBills(Array.isArray(billsData) ? billsData : []);
       })
-      .catch((err) => {
-        if (active) setStatus(err.response?.data?.message || "Failed to load data");
+      .catch(() => {
+        if (!ignore) setStatusMsg('Failed to load admin data');
       });
+
     return () => {
-      active = false;
+      ignore = true;
     };
   }, []);
 
-  const addFlat = async (e) => {
+  async function handleAddFlat(e) {
     e.preventDefault();
-    await api.post("/flats", flatForm);
-    setFlatForm({ flatNumber: "", block: "" });
-    setStatus("Flat added");
-    await refreshData();
-  };
+    setStatusMsg('');
+    try {
+      const res = await fetch(`${API_BASE}/flats`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify({ flatNumber, block }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Failed to add flat');
+      setFlats((prev) => [data, ...prev]);
+      setFlatNumber('');
+      setBlock('');
+      setStatusMsg('Flat added');
+    } catch (err) {
+      setStatusMsg(err.message);
+    }
+  }
 
-  const generateBill = async (e) => {
+  async function handleAddBill(e) {
     e.preventDefault();
-    await api.post("/bills", { ...billForm, amount: Number(billForm.amount) });
-    setBillForm({ user: "", amount: "", month: "" });
-    setStatus("Bill generated");
-  };
+    setStatusMsg('');
+    try {
+      const res = await fetch(`${API_BASE}/bills`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify({
+          resident: residentId,
+          amount: Number(amount),
+          month,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Failed to create bill');
+      setBills((prev) => [data, ...prev]);
+      setResidentId('');
+      setAmount('');
+      setMonth('');
+      setStatusMsg('Bill created');
+    } catch (err) {
+      setStatusMsg(err.message);
+    }
+  }
 
-  const postNotice = async (e) => {
+  async function handleAddNotice(e) {
     e.preventDefault();
-    await api.post("/notices", noticeForm);
-    setNoticeForm({ title: "", message: "" });
-    setStatus("Notice posted");
-    await refreshData();
-  };
+    setStatusMsg('');
+    try {
+      const res = await fetch(`${API_BASE}/notices`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify({ title, message }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Failed to post notice');
+      setTitle('');
+      setMessage('');
+      setStatusMsg('Notice posted');
+    } catch (err) {
+      setStatusMsg(err.message);
+    }
+  }
 
   return (
-    <div style={{ maxWidth: 720, margin: "24px auto", display: "grid", gap: 20 }}>
-      <h2>Admin Portal</h2>
-      {status && <p style={{ color: "green" }}>{status}</p>}
+    <div style={{ padding: 20 }}>
+      <h1>Admin Portal</h1>
+      {statusMsg && <p>{statusMsg}</p>}
 
-      <form onSubmit={addFlat} style={{ display: "flex", gap: 8 }}>
-        <input
-          placeholder="Flat number (e.g. A-101)"
-          value={flatForm.flatNumber}
-          onChange={(e) => setFlatForm({ ...flatForm, flatNumber: e.target.value })}
-          required
-        />
-        <input
-          placeholder="Block"
-          value={flatForm.block}
-          onChange={(e) => setFlatForm({ ...flatForm, block: e.target.value })}
-        />
-        <button type="submit">Add Flat</button>
-      </form>
+      <section style={{ marginBottom: 24 }}>
+        <h2>Add Flat ({flats.length})</h2>
+        <form onSubmit={handleAddFlat} style={{ display: 'flex', gap: 8 }}>
+          <input
+            required
+            placeholder="Flat number (e.g. A-101)"
+            value={flatNumber}
+            onChange={(e) => setFlatNumber(e.target.value)}
+          />
+          <input
+            required
+            placeholder="Block (e.g. A)"
+            value={block}
+            onChange={(e) => setBlock(e.target.value)}
+          />
+          <button type="submit">Add Flat</button>
+        </form>
+      </section>
 
-      <form onSubmit={generateBill} style={{ display: "flex", gap: 8 }}>
-        <input
-          placeholder="Resident User ID"
-          value={billForm.user}
-          onChange={(e) => setBillForm({ ...billForm, user: e.target.value })}
-          required
-        />
-        <input
-          type="number"
-          placeholder="Amount (₹)"
-          value={billForm.amount}
-          onChange={(e) => setBillForm({ ...billForm, amount: e.target.value })}
-          required
-        />
-        <input
-          placeholder="Month (e.g. Dec 2026)"
-          value={billForm.month}
-          onChange={(e) => setBillForm({ ...billForm, month: e.target.value })}
-          required
-        />
-        <button type="submit">Generate Bill</button>
-      </form>
+      <section style={{ marginBottom: 24 }}>
+        <h2>Create Bill ({bills.length})</h2>
+        <form onSubmit={handleAddBill} style={{ display: 'flex', gap: 8 }}>
+          <select
+            required
+            value={residentId}
+            onChange={(e) => setResidentId(e.target.value)}
+          >
+            <option value="">Select resident</option>
+            {residents.map((r) => (
+              <option key={r._id} value={r._id}>
+                {r.name || r.email}
+              </option>
+            ))}
+          </select>
+          <input
+            required
+            type="number"
+            placeholder="Amount"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
+          <input
+            required
+            placeholder="Month (e.g. Dec 2026)"
+            value={month}
+            onChange={(e) => setMonth(e.target.value)}
+          />
+          <button type="submit">Create Bill</button>
+        </form>
+      </section>
 
-      <form onSubmit={postNotice} style={{ display: "grid", gap: 8 }}>
-        <input
-          placeholder="Notice title"
-          value={noticeForm.title}
-          onChange={(e) => setNoticeForm({ ...noticeForm, title: e.target.value })}
-          required
-        />
-        <textarea
-          placeholder="Notice message"
-          value={noticeForm.message}
-          onChange={(e) => setNoticeForm({ ...noticeForm, message: e.target.value })}
-          required
-        />
-        <button type="submit">Post Notice</button>
-      </form>
+      <section style={{ marginBottom: 24 }}>
+        <h2>Post Notice</h2>
+        <form onSubmit={handleAddNotice} style={{ display: 'flex', gap: 8 }}>
+          <input
+            required
+            placeholder="Notice title"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+          <input
+            required
+            placeholder="Notice message"
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+          />
+          <button type="submit">Post Notice</button>
+        </form>
+      </section>
 
-      <div>
-        <h3>Flats ({flats.length})</h3>
-        <ul>{flats.map((f) => <li key={f._id}>{f.flatNumber} {f.block}</li>)}</ul>
-      </div>
-
-      <div>
-        <h3>Notices ({notices.length})</h3>
-        <ul>{notices.map((n) => <li key={n._id}><strong>{n.title}:</strong> {n.message}</li>)}</ul>
-      </div>
+      <VisitorsTab />
     </div>
   );
 }
