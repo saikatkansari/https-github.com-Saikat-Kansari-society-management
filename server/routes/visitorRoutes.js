@@ -18,8 +18,8 @@ router.get("/", protect, async (req, res) => {
   }
 });
 
-// POST /api/visitors - log a new visitor entry (admin & security only)
-router.post("/", protect, allowRoles("admin", "security"), async (req, res) => {
+// POST /api/visitors - log a new visitor entry (admin & guard only)
+router.post("/", protect, allowRoles("admin", "guard"), async (req, res) => {
   try {
     const { name, phone, flatNumber, purpose } = req.body;
     const visitor = await Visitor.create({
@@ -36,11 +36,11 @@ router.post("/", protect, allowRoles("admin", "security"), async (req, res) => {
   }
 });
 
-// PATCH /api/visitors/:id/exit - mark visitor as exited (admin & security only)
+// PATCH /api/visitors/:id/exit - mark visitor as exited (admin & guard only)
 router.patch(
   "/:id/exit",
   protect,
-  allowRoles("admin", "security"),
+  allowRoles("admin", "guard"),
   async (req, res) => {
     try {
       const visitor = await Visitor.findByIdAndUpdate(

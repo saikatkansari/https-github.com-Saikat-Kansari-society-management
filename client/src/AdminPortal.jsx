@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import VisitorsTab from "./VisitorsTab";
 
-const API_BASE = "http://localhost:5000/api";
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
 export default function AdminPortal({ socket }) {
   const [flats, setFlats] = useState([]);

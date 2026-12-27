@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { io } from "socket.io-client";
 import api from "./api";
@@ -6,11 +6,22 @@ import AdminPortal from "./AdminPortal";
 import SecurityPortal from "./pages/SecrutiyPortal";
 import ResidentPortal from "./pages/ResidentPortal";
 
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const SOCKET_URL = API_URL.replace(/\/api\/?$/, "");
+
 const ROLE_HOME = {
   admin: "/admin",
   guard: "/security",
   resident: "/resident",
 };
+
+function getStoredUser() {
+  try {
+    return JSON.parse(localStorage.getItem("user") || "null");
+  } catch {
+    return null;
+  }
+}
 
 function Login({ onLogin }) {
   const [email, setEmail] = useState("");
@@ -26,95 +37,113 @@ function Login({ onLogin }) {
       localStorage.setItem("token", data.token);
       localStorage.setItem("user", JSON.stringify(data.user));
       onLogin(data.user);
-      await navigate(ROLE_HOME[data.user.role] || "/");
+      navigate(ROLE_HOME[data.user.role] || "/");
     } catch (err) {
       setError(err.response?.data?.message || "Login failed");
     }
   };
 
   return (
-    <form onSubmit={handleSubmit} style={{ maxWidth: 340, margin: "60px auto", display: "grid", gap: 10 }}>
-      <h2>Society Management Login</h2>
-      <input placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-      <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+    <div style={{ padding: 20 }}>
+      <h1>Society Login</h1>
       {error && <p style={{ color: "crimson" }}>{error}</p>}
-      <button type="submit">Sign In</button>
-    </form>
-  );
-}
-
-function Protected({ user, role, children }) {
-  if (!user) return <Navigate to="/login" replace />;
-  if (user.role !== role) return <Navigate to={ROLE_HOME[user.role] || "/login"} replace />;
-  return children;
-}
-
-function VisitorPopup({ visitor, onClose }) {
-  if (!visitor) return null;
-
-  const respond = async (status) => {
-    await api.patch(`/visitors/${visitor._id}/decision`, { status });
-    onClose();
-  };
-
-  return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", display: "grid", placeItems: "center" }}>
-      <div style={{ background: "#fff", color: "#111", padding: 24, borderRadius: 8, width: 320 }}>
-        <h3>Visitor at the Gate</h3>
-        <p><strong>{visitor.name || "Guest"}</strong> is waiting for approval.</p>
-        <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
-          <button onClick={() => respond("approved")}>Approve</button>
-          <button onClick={() => respond("rejected")}>Reject</button>
-        </div>
-      </div>
+      <form
+        onSubmit={handleSubmit}
+        style={{ display: "flex", flexDirection: "column", gap: 8, maxWidth: 320 }}
+      >
+        <input
+          required
+          type="email"
+          placeholder="Email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+        <input
+          required
+          type="password"
+          placeholder="Password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+        <button type="submit">Login</button>
+      </form>
     </div>
   );
 }
 
 export default function App() {
-  const [user, setUser] = useState(() => JSON.parse(localStorage.getItem("user") || "null"));
-  const [socket, setSocket] = useState(null);
-  const [incomingVisitor, setIncomingVisitor] = useState(null);
+  const [user, setUser] = useState(getStoredUser);
 
-  useEffect(() => {
-    if (!user) return;
-    const s = io("http://localhost:5000", { withCredentials: true });
-    s.on("connect", () => {
-      setSocket(s);
-      s.emit("join", { userId: user.id, role: user.role });
+  const socket = useMemo(() => {
+    if (!user) return null;
+    return io(SOCKET_URL, {
+      auth: { token: localStorage.getItem("token") || "" },
     });
-
-    if (user.role === "resident") {
-      s.on("visitor:request", (visitor) => setIncomingVisitor(visitor));
-    }
-
-    return () => {
-      s.disconnect();
-      setSocket(null);
-    };
   }, [user]);
 
-  const logout = () => {
-    localStorage.clear();
+  useEffect(() => {
+    if (!socket) return;
+    return () => {
+      socket.disconnect();
+    };
+  }, [socket]);
+
+  const handleLogout = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
     setUser(null);
   };
 
   return (
     <BrowserRouter>
       {user && (
-        <header style={{ display: "flex", justifyContent: "space-between", padding: 12, borderBottom: "1px solid #ddd" }}>
-          <span>{user.name} ({user.role})</span>
-          <button onClick={logout}>Logout</button>
-        </header>
+        <div style={{ padding: "8px 20px", borderBottom: "1px solid #ddd" }}>
+          <span>
+            {user.name || user.email} ({user.role}){" "}
+          </span>
+          <button type="button" onClick={handleLogout}>
+            Logout
+          </button>
+        </div>
       )}
+
       <Routes>
         <Route path="/login" element={<Login onLogin={setUser} />} />
-        <Route path="/admin" element={<Protected user={user} role="admin"><AdminPortal /></Protected>} />
-        <Route path="/security" element={<Protected user={user} role="guard"><SecurityPortal socket={socket} /></Protected>} />
-        <Route path="/resident" element={<Protected user={user} role="resident"><ResidentPortal /></Protected>} />
-        <Route path="*" element={<Navigate to={user ? ROLE_HOME[user.role] : "/login"} replace />} />
+        <Route
+          path="/admin"
+          element={
+            user?.role === "admin" ? (
+              <AdminPortal socket={socket} />
+            ) : (
+              <Navigate to={ROLE_HOME[user?.role] || "/login"} replace />
+            )
+          }
+        />
+        <Route
+          path="/security"
+          element={
+            user?.role === "guard" ? (
+              <SecurityPortal socket={socket} />
+            ) : (
+              <Navigate to={ROLE_HOME[user?.role] || "/login"} replace />
+            )
+          }
+        />
+        <Route
+          path="/resident"
+          element={
+            user?.role === "resident" ? (
+              <ResidentPortal socket={socket} />
+            ) : (
+              <Navigate to={ROLE_HOME[user?.role] || "/login"} replace />
+            )
+          }
+        />
+        <Route
+          path="*"
+          element={<Navigate to={ROLE_HOME[user?.role] || "/login"} replace />}
+        />
       </Routes>
-      <VisitorPopup visitor={incomingVisitor} onClose={() => setIncomingVisitor(null)} />
     </BrowserRouter>
   );
 }
