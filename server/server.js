@@ -12,16 +12,10 @@ connectDB().catch((err) => {
   process.exit(1);
 });
 
-app.use(cors({ origin: "http://localhost:5173", credentials: true }));
+app.use(
+  cors({
+    origin: process.env.CLIENT_URL || "http://localhost:5173",
+    credentials: true,
+  })
+);
 app.use(express.json());
-
-app.get("/api/users", protect, allowRoles("admin"), async (req, res) => {
-  try {
-    const filter = req.query.role ? { role: req.query.role } : {};
-    const users = await User.find(filter).select("-password");
-    res.json(users);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Failed to load users" });
-  }
-});
